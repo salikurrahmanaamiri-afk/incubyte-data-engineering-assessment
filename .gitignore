@@ -1,15 +1,12 @@
-# Assessment input data - never commit raw files
-data/raw/
-
-# Python cache
-__pycache__/
-*.pyc
-
-# Virtual environment
+# Secrets and local environment
+.env
 .venv/
+.venv-*/
 
-# Testing cache
+# Python artifacts
+__pycache__/
+*.py[cod]
 .pytest_cache/
 
-# Environment variables
-.env
+# Local source data
+data/raw/
