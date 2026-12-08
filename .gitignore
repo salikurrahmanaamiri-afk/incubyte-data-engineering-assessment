@@ -1,0 +1,15 @@
+# Assessment input data - never commit raw files
+data/raw/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+.venv/
+
+# Testing cache
+.pytest_cache/
+
+# Environment variables
+.env
