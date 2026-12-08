@@ -21,6 +21,7 @@ incubyte-data-engineering-assessment/
 ├── run_pipeline.py
 ├── run_redemption_pipeline.py
 ├── requirements.txt
+├── .env.example
 └── .gitignore
 ```
 
@@ -30,9 +31,10 @@ incubyte-data-engineering-assessment/
 2. Normalizes differing source column names into a canonical member structure.
 3. Validates required fields and separates rejected rows with reasons.
 4. Loads original member records to the raw layer and valid/rejected records to Snowflake.
-5. Derives member age and the stale-member flag in Snowflake.
-6. Loads members into the AUS, IND and USA target tables.
-7. Reads partner redemption JSON, preserves the raw payload, flattens transactions with Snowflake `LATERAL FLATTEN`, and merges transactions into staging.
+5. Assigns a deterministic country-scoped technical member key (`COUNTRY:SOURCE_ID`) so repeated local IDs across countries do not collide. This is not a globally mastered person ID.
+6. Derives member age and the stale-member flag in Snowflake.
+7. Loads members into the AUS, IND and USA target tables.
+8. Reads partner redemption JSON, preserves the raw payload, flattens transactions with Snowflake `LATERAL FLATTEN`, and merges transactions into staging.
 
 ## Setup
 
@@ -44,7 +46,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Create a local `.env` file (never commit it):
+Copy `.env.example` to `.env` and fill in your local credentials (never commit `.env`):
 
 ```text
 SNOWFLAKE_ACCOUNT=your_account_identifier
@@ -78,11 +80,20 @@ python run_redemption_pipeline.py
 
 Run data-quality checks in Snowsight using `sql/03_data_quality.sql`.
 
+`sql/04_latest_record_wins_demo.sql` is a separate synthetic demonstration of the
+`ROW_NUMBER()` latest-record pattern and country routing. It is not run as part of
+the supplied-file pipeline because the source workbooks lack a global member ID
+and source update timestamp.
+
 Run automated tests locally:
 
 ```powershell
 python -m pytest -q
 ```
+
+The included unit tests do not require a Snowflake connection. They validate
+Python ingestion, normalization, key construction, and redemption payload rules.
+Run the SQL scripts in your own Snowflake environment to validate integration.
 
 ## Key design decisions
 
@@ -98,8 +109,8 @@ python -m pytest -q
 2. Country target tables are currently provided for AUS, IND and USA. Other country codes need an explicit target or exception-handling strategy.
 3. The redemption transaction key is an implementation assumption and should be confirmed with the source/partner contract.
 4. The sample is small. For very high volumes, use staged files and Snowflake bulk loading (for example, `COPY INTO`), partitioned/batched processing, monitoring and operational retry controls. No billions-per-day throughput claim is made.
-5. The assessment specification marks Member Name as the key column while Member ID is mandatory but marked non-key. Confirm the intended business key with the source owner; this implementation uses the provided member ID for profile/redemption association where available.
+5. The assessment specification marks Member Name as the key column while Member ID is mandatory but marked non-key. Confirm the intended business key with the source owner. `MEMBER_ID` in this implementation is a country-scoped technical key (`AUS:1`, `USA:1`, etc.), not a source-provided global ID. The redemption feed's `member_id` cannot be safely joined to these profiles without a source-provided crosswalk.
 
 ## Interview summary
 
-“I built a batch ETL flow with Python, Pandas and Snowflake. Python ingests and normalizes the country files, validates mandatory fields and separates rejects. Snowflake stores raw data, derives age and stale-member status, and loads country targets. For partner redemptions, the pipeline preserves the raw JSON, uses `LATERAL FLATTEN` to create transaction rows, validates them and merges them into staging. I also documented that true country movement requires a global member ID and source-update timestamp, which the supplied samples do not provide.”
+“I built a batch ETL flow with Python, Pandas and Snowflake. Python ingests and normalizes the country files, assigns collision-safe country-scoped technical keys, validates mandatory fields and separates rejects. Snowflake stores raw data, derives age and stale-member status, and loads country targets. For partner redemptions, the pipeline preserves raw JSON, uses `LATERAL FLATTEN` to create transaction rows, validates them and merges them into staging. The supplied feeds do not provide a global member identifier or source update timestamp, so cross-country identity resolution and redemption-to-profile matching require a source crosswalk and are not claimed as complete.”

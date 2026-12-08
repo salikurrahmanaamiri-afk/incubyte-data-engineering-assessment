@@ -108,6 +108,7 @@ def normalize_member_data(df, batch_id=None):
 
     valid_records = []
     rejected_records = []
+    seen_source_member_keys = set()
 
     for _, row in df.iterrows():
 
@@ -133,7 +134,7 @@ def normalize_member_data(df, batch_id=None):
         mapping = COLUMN_MAPPINGS[country]
 
         record = {
-            "MEMBER_ID": None,
+            "MEMBER_ID": None,  # country-scoped technical key; not a global identity
             "SOURCE_MEMBER_ID": None,
             "SOURCE_MEMBER_KEY": None,
             "MEMBER_NAME": None,
@@ -167,14 +168,29 @@ def normalize_member_data(df, batch_id=None):
         source_id = record["SOURCE_MEMBER_ID"]
 
         if not is_missing(source_id):
-            record["SOURCE_MEMBER_KEY"] = (
-                f"{country}:{source_id}"
-            )
-
-        # No global member ID is supplied in the sample files.
-        # Do not manufacture one from country-local IDs.
+            # Excel may expose integer identifiers as floats (for example 1.0).
+            # Normalize integral numeric IDs to "1" before building the key.
+            if isinstance(source_id, (int, float)) and float(source_id).is_integer():
+                source_id = str(int(source_id))
+            else:
+                source_id = str(source_id).strip()
+            record["SOURCE_MEMBER_ID"] = source_id
+            record["SOURCE_MEMBER_KEY"] = f"{country}:{source_id}"
+            # Country-qualified technical key prevents collisions between
+            # repeated country-local IDs. It is NOT a global person identity.
+            record["MEMBER_ID"] = record["SOURCE_MEMBER_KEY"]
 
         errors = []
+
+        source_key = record["SOURCE_MEMBER_KEY"]
+        if source_key is not None:
+            if source_key in seen_source_member_keys:
+                errors.append((
+                    "DUPLICATE_SOURCE_MEMBER_ID",
+                    "Duplicate source member ID within the same country feed",
+                ))
+            else:
+                seen_source_member_keys.add(source_key)
 
         if is_missing(record["SOURCE_MEMBER_ID"]):
             errors.append((

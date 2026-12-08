@@ -90,6 +90,7 @@ def load_staging_records(cursor, valid_df):
     columns = [
         "MEMBER_ID",
         "SOURCE_MEMBER_ID",
+        "SOURCE_MEMBER_KEY",
         "MEMBER_NAME",
         "ENROLLMENT_DATE",
         "FLIGHT_DATE",

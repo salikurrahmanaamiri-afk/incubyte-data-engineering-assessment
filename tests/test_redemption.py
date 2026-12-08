@@ -53,3 +53,11 @@ def test_duplicate_transaction_id_rejected(tmp_path):
     payload["redemptions"].append(payload["redemptions"][0].copy())
     with pytest.raises(ValueError, match="Duplicate transaction"):
         load_redemption_json(write_payload(tmp_path, payload))
+
+
+
+def test_transaction_date_after_feed_date_is_rejected(tmp_path):
+    payload = valid_payload()
+    payload["redemptions"][0]["txn_date"] = "20240120"
+    with pytest.raises(ValueError, match="later than feed_date"):
+        load_redemption_json(write_payload(tmp_path, payload))

@@ -1,37 +1,74 @@
--- Redemption data-quality checks
+-- SkyPoints data-quality checks.
+-- Each query should return zero rows unless otherwise noted.
 
--- 1. Check duplicate transaction IDs
+-- MEMBER PROFILE CHECKS
 
-SELECT
- TRANSACTION_ID,
- COUNT(*) AS RECORD_COUNT
-FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS
-GROUP BY TRANSACTION_ID
+-- 1. Required profile identifiers and attributes.
+SELECT *
+FROM SKYPOINTS_DB.STAGING.STG_MEMBERS
+WHERE MEMBER_ID IS NULL
+   OR SOURCE_MEMBER_ID IS NULL
+   OR SOURCE_MEMBER_KEY IS NULL
+   OR MEMBER_NAME IS NULL
+   OR ENROLLMENT_DATE IS NULL;
+
+-- 2. Duplicate country-scoped source member keys.
+SELECT SOURCE_MEMBER_KEY, COUNT(*) AS RECORD_COUNT
+FROM SKYPOINTS_DB.STAGING.STG_MEMBERS
+GROUP BY SOURCE_MEMBER_KEY
 HAVING COUNT(*) > 1;
 
--- 2. Check mandatory fields
+-- 3. Verify technical member key follows COUNTRY:SOURCE_ID convention.
+SELECT *
+FROM SKYPOINTS_DB.STAGING.STG_MEMBERS
+WHERE MEMBER_ID <> SOURCE_COUNTRY || ':' || SOURCE_MEMBER_ID
+   OR SOURCE_MEMBER_KEY <> SOURCE_COUNTRY || ':' || SOURCE_MEMBER_ID;
 
+-- REDEMPTION CHECKS
+
+-- 4. Duplicate transaction business keys (assumption: member + txn + partner).
+SELECT MEMBER_ID, TRANSACTION_ID, PARTNER, COUNT(*) AS RECORD_COUNT
+FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS
+GROUP BY MEMBER_ID, TRANSACTION_ID, PARTNER
+HAVING COUNT(*) > 1;
+
+-- 5. Mandatory transaction fields.
 SELECT *
 FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS
 WHERE MEMBER_ID IS NULL
- OR TRANSACTION_ID IS NULL
- OR TRANSACTION_DATE IS NULL;
+   OR TRANSACTION_ID IS NULL
+   OR PARTNER IS NULL
+   OR TRANSACTION_DATE IS NULL
+   OR FEED_DATE IS NULL
+   OR STATUS IS NULL;
 
--- 3. Check invalid redemption amounts
-
+-- 6. Invalid redemption amounts.
 SELECT *
 FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS
 WHERE MILES_REDEEMED IS NULL
- OR MILES_REDEEMED < 0;
+   OR MILES_REDEEMED < 0;
 
--- 4. Check invalid transaction statuses
-
+-- 7. Invalid transaction statuses.
 SELECT *
 FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS
 WHERE STATUS NOT IN ('COMPLETED', 'PENDING', 'FAILED');
 
--- 5. Check transaction date against feed date
-
+-- 8. Transaction date must not be later than feed date.
 SELECT *
 FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS
 WHERE TRANSACTION_DATE > FEED_DATE;
+
+
+-- 9. Redemption-to-profile association diagnostic.
+-- A match requires the partner member_id to use the same canonical key as
+-- STG_MEMBERS.MEMBER_ID, or a maintained crosswalk. The supplied sample does
+-- not provide that crosswalk, so unmatched rows are expected until resolved.
+SELECT
+    R.MEMBER_ID AS REDEMPTION_MEMBER_ID,
+    R.TRANSACTION_ID,
+    M.MEMBER_NAME,
+    M.COUNTRY_CODE
+FROM SKYPOINTS_DB.STAGING.STG_REDEMPTIONS R
+LEFT JOIN SKYPOINTS_DB.STAGING.STG_MEMBERS M
+    ON R.MEMBER_ID = M.MEMBER_ID
+WHERE M.MEMBER_ID IS NULL;

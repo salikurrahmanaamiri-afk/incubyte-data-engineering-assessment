@@ -36,7 +36,9 @@ def load_redemption_json(file_path):
 
     # Validate feed date strictly (YYYYMMDD).
     try:
-        datetime.strptime(str(payload["feed_date"]), "%Y%m%d")
+        feed_date = datetime.strptime(
+            str(payload["feed_date"]), "%Y%m%d"
+        ).date()
     except (TypeError, ValueError):
         raise ValueError("feed_date must be a valid YYYYMMDD date")
 
@@ -64,9 +66,14 @@ def load_redemption_json(file_path):
         seen_keys.add(transaction_key)
 
         try:
-            datetime.strptime(str(txn["txn_date"]), "%Y%m%d")
+            transaction_date = datetime.strptime(
+                str(txn["txn_date"]), "%Y%m%d"
+            ).date()
         except (TypeError, ValueError):
             raise ValueError("txn_date must be a valid YYYYMMDD date")
+
+        if transaction_date > feed_date:
+            raise ValueError("txn_date cannot be later than feed_date")
 
         try:
             miles = Decimal(str(txn["miles_redeemed"]))
